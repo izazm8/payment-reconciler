@@ -58,3 +58,21 @@ Decisions behind the matching logic, and why. Useful for the case study.
   - Several equally good invoices → oldest, confidence ≤ 70 (same as the rules; the AI had scored a 50/50 guess at 80).
   - Overpayments → still suggest the invoice; code sends it to review (the AI had returned "no match").
 - **Settings:** temperature 0 (same input → same answer), JSON output mode.
+
+## Sample data and evals
+- 50 payments across 15 categories (clean, Stripe fee, bank fee, fuzzy name, multi-invoice, breakdown in words,
+  partial, small partial, typo, overpayment, duplicate amounts, third-party payer, currency mismatch,
+  no reference, no match) + 15 unpaid "distractor" invoices. Fixed random seed: same data every run.
+- `evals/expected.csv` is the answer key. A result counts as correct when the right invoice(s) and
+  match type are suggested; for "review" cases, when the system sends it to a human.
+- Most important metric: **auto-accepted but wrong** (money posted to the wrong invoice with nobody checking).
+- AI answers are cached in `evals/.llm_cache.json` so re-running evals doesn't burn the free-tier token budget.
+
+## Currency (found by the first eval run)
+- The first rules-only eval auto-accepted two EUR/GBP payments against USD invoices at 99% (same number,
+  different currency). **Decision A:** a payment in a different currency than its invoice always goes to
+  human review; there are no exchange rates in this system.
+- Rules: invoice number + different currency → review (score 40). Without an invoice number, amounts are
+  never compared across currencies.
+- AI: told the policy in the prompt, and code forces review whenever the chosen invoice's currency differs,
+  whatever confidence the AI gives.

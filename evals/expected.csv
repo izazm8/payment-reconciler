@@ -1,0 +1,51 @@
+payment_id,category,expected_invoice_ids,expected_type,note
+PAY-001,clean,INV-1001,full,
+PAY-002,clean,INV-1002,full,
+PAY-003,clean,INV-1003,full,
+PAY-004,clean,INV-1004,full,
+PAY-005,clean,INV-1005,full,
+PAY-006,clean,INV-1006,full,
+PAY-007,clean,INV-1007,full,
+PAY-008,clean,INV-1008,full,
+PAY-009,stripe_fee,INV-1009,full,
+PAY-010,stripe_fee,INV-1010,full,
+PAY-011,stripe_fee,INV-1011,full,
+PAY-012,stripe_fee,INV-1012,full,
+PAY-013,bank_fee,INV-1013,full,42.52 wire fee
+PAY-014,bank_fee,INV-1014,full,32.85 wire fee
+PAY-015,bank_fee,INV-1015,full,30.64 wire fee
+PAY-016,bank_fee,INV-1016,full,49.89 wire fee
+PAY-017,fuzzy_name,INV-1017,full,
+PAY-018,fuzzy_name,INV-1018,full,
+PAY-019,fuzzy_name,INV-1019,full,
+PAY-020,fuzzy_name,INV-1020,full,
+PAY-021,fuzzy_name,INV-1021,full,
+PAY-022,multi_invoice,INV-1022;INV-1023,full,
+PAY-023,multi_invoice,INV-1024;INV-1025,full,
+PAY-024,multi_invoice,INV-1026;INV-1027,full,
+PAY-025,breakdown_in_words,INV-1028;INV-1029,full,
+PAY-026,breakdown_in_words,INV-1030;INV-1031,full,
+PAY-027,partial,INV-1032,partial,
+PAY-028,partial,INV-1033,partial,
+PAY-029,partial,INV-1034,partial,
+PAY-030,small_partial,INV-1035,review,
+PAY-031,small_partial,INV-1036,review,
+PAY-032,typo_invoice_no,INV-1037,full,meant INV-1037
+PAY-033,typo_invoice_no,INV-1038,full,meant INV-1038
+PAY-034,typo_invoice_no,INV-1039,full,meant INV-1039
+PAY-035,overpayment,INV-1040,full,overpaid 37.62
+PAY-036,overpayment,INV-1041,full,overpaid 93.15
+PAY-037,overpayment,INV-1042,full,overpaid 88.22
+PAY-038,duplicate_amounts,INV-1043,full,"ambiguous; oldest expected, review ok"
+PAY-039,duplicate_amounts,INV-1045,full,"ambiguous; oldest expected, review ok"
+PAY-040,duplicate_amounts,INV-1047,full,"ambiguous; oldest expected, review ok"
+PAY-041,third_party_payer,INV-1049,full,
+PAY-042,third_party_payer,INV-1050,full,
+PAY-043,third_party_payer,INV-1051,full,
+PAY-044,currency_mismatch,,review,"paid in EUR, invoice in USD"
+PAY-045,currency_mismatch,,review,"paid in GBP, invoice in USD"
+PAY-046,no_reference,INV-1054,full,
+PAY-047,no_reference,INV-1055,full,
+PAY-048,no_reference,INV-1056,full,
+PAY-049,no_match,,review,
+PAY-050,no_match,,review,

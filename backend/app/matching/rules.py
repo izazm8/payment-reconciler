@@ -22,6 +22,7 @@ SCORE_NAME_SINGLE_FIT = 85        # 4/5. no invoice no., same customer, one invo
 SCORE_NAME_OLDEST_OF_MANY = 70    # 6. no invoice no., same customer, several fit -> oldest
 SCORE_PARTIAL = 90                # 7. invoice no. in note, paid more than 50%
 SCORE_SMALL_PARTIAL = 50          # paid 50% or less -> always sent to review
+SCORE_CURRENCY_MISMATCH = 40      # payment currency differs from invoice -> always sent to review
 
 CENT = 0.01  # allow for rounding noise
 
@@ -88,6 +89,14 @@ def match_by_invoice_numbers(payment, ids, invoices_by_id, balances) -> Match | 
     if any(i not in invoices_by_id or balances[i] <= CENT for i in ids):
         return None
 
+    # Decision A: different currency -> a human must check (no exchange rates in this system)
+    foreign = [i for i in ids if invoices_by_id[i].currency != payment.currency]
+    if foreign:
+        return make_match(payment, ids, SCORE_CURRENCY_MISMATCH,
+                          f"Note mentions {', '.join(ids)}, but payment is in {payment.currency} and "
+                          f"invoice in {invoices_by_id[foreign[0]].currency}; please check the exchange rate",
+                          match_type="review")
+
     total = round(sum(balances[i] for i in ids), 2)
     fits, detail = amount_fits(payment, total)
 
@@ -124,6 +133,7 @@ def match_by_customer_and_amount(payment, open_invoices, balances) -> Match | No
     candidates = [
         inv for inv in open_invoices
         if balances[inv.invoice_id] > CENT
+        and inv.currency == payment.currency  # never compare amounts across currencies
         and normalise_name(inv.customer_name) == payer
         and _exact_fit(payment, balances[inv.invoice_id])
     ]

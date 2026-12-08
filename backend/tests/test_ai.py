@@ -96,3 +96,11 @@ def test_provider_error_goes_to_review(monkeypatch):
 
     m = match_one_with_ai(Down(), PAYMENT, INVOICES, FRESH())
     assert m.needs_review and "AI unavailable" in m.reason
+
+
+def test_currency_mismatch_always_reviewed_even_if_ai_is_sure(monkeypatch):
+    monkeypatch.setenv("LLM_MODEL", "fake")
+    euro = PAYMENT.model_copy(update={"currency": "EUR"})
+    llm = FakeLLM(reply(invoice_ids=["INV-101"], match_type="full", confidence=95, reason="same amount"))
+    m = match_one_with_ai(llm, euro, INVOICES, FRESH())
+    assert m.needs_review and "currency" in m.reason

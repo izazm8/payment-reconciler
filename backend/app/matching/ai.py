@@ -6,6 +6,7 @@ Decisions (see DECISIONS.md, "AI layer"):
   3. Bad answer - retry once with the error; if still bad, send to human review.
   4. Policies   - the AI is told the same business rules the code uses.
 """
+import hashlib
 import json
 import os
 from difflib import SequenceMatcher
@@ -34,6 +35,8 @@ Business policies (follow them exactly):
 - If several invoices fit equally well, pick the oldest one and give confidence 70 at most.
 - If the customer paid more than owed, still match the invoice(s) with match_type "full";
   the system will flag the overpayment for human review.
+- Payments in a different currency than the invoice cannot be verified without an exchange rate:
+  you may suggest the invoice, but give confidence 50 at most; the system sends it to human review.
 - Only choose invoices from the candidate list. If nothing fits well, return match_type "none".
 
 Reply with JSON only, in exactly this shape:
@@ -77,7 +80,8 @@ def build_shortlist(payment: Payment, invoices: list[Invoice], balances: dict[st
 
 def get_client():
     from openai import OpenAI  # imported here so tests can run with a fake client and no openai package
-    return OpenAI(base_url=os.environ["LLM_BASE_URL"], api_key=os.environ["LLM_API_KEY"])
+    # max_retries: the client waits and retries on rate limits (429) before giving up
+    return OpenAI(base_url=os.environ["LLM_BASE_URL"], api_key=os.environ["LLM_API_KEY"], max_retries=5)
 
 
 def build_user_message(payment: Payment, candidates: list[Invoice], balances: dict[str, float]) -> str:
@@ -107,13 +111,36 @@ def build_user_message(payment: Payment, candidates: list[Invoice], balances: di
 
 
 def ask_llm(client, messages: list[dict]) -> str:
-    response = client.chat.completions.create(
-        model=os.environ["LLM_MODEL"],
-        messages=messages,
-        temperature=0,                       # same input -> same answer; we're matching money
-        response_format={"type": "json_object"},
-    )
-    return response.choices[0].message.content or ""
+    """Call the LLM. If LLM_CACHE_FILE is set, identical requests are answered from disk
+    (free tiers have small daily token budgets, and evals repeat the same questions)."""
+    settings = {
+        "model": os.environ["LLM_MODEL"],
+        "temperature": 0,                       # same input -> same answer; we're matching money
+        "response_format": {"type": "json_object"},
+    }
+    if os.environ.get("LLM_REASONING_EFFORT"):  # optional: low / medium / high (not all providers support it)
+        settings["reasoning_effort"] = os.environ["LLM_REASONING_EFFORT"]
+
+    cache_file = os.environ.get("LLM_CACHE_FILE")
+    key = hashlib.sha256(json.dumps([settings, messages], sort_keys=True).encode()).hexdigest()
+    cache = _load_cache(cache_file)
+    if key in cache:
+        return cache[key]
+
+    response = client.chat.completions.create(messages=messages, **settings)
+    content = response.choices[0].message.content or ""
+    if cache_file:
+        cache[key] = content
+        with open(cache_file, "w") as f:
+            json.dump(cache, f)
+    return content
+
+
+def _load_cache(cache_file: str | None) -> dict:
+    if not cache_file or not os.path.exists(cache_file):
+        return {}
+    with open(cache_file) as f:
+        return json.load(f)
 
 
 # ---- 3. Checking the AI's answer (never trust it blindly) ---------------------------
@@ -203,14 +230,18 @@ def match_one_with_ai(client, payment: Payment, invoices: list[Invoice],
         return review_item(payment, f"AI found no good match: {answer['reason']}")
 
     overpaid = payment.gross_amount > sum(balances[i] for i in answer["invoice_ids"]) + CENT
+    by_id = {inv.invoice_id.upper(): inv for inv in candidates}
+    foreign = any(by_id[i].currency != payment.currency for i in answer["invoice_ids"])
+    notes = (" (customer overpaid)" if overpaid else "") + (" (currency differs from invoice)" if foreign else "")
     return Match(
         payment_id=payment.payment_id,
         invoice_ids=answer["invoice_ids"],
         confidence=answer["confidence"],
-        reason=answer["reason"] + (" (customer overpaid)" if overpaid else ""),
+        reason=answer["reason"] + notes,
         method="ai",
         match_type=answer["match_type"],
-        needs_review=answer["confidence"] < REVIEW_LINE or overpaid,  # overpayments always checked
+        # overpayments and currency mismatches are always checked by a human, whatever the AI says
+        needs_review=answer["confidence"] < REVIEW_LINE or overpaid or foreign,
     )
 
 

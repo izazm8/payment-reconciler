@@ -108,3 +108,19 @@ def test_ampersand_and_word_and_are_the_same():
 def test_fuzzy_name_left_for_ai():
     m, unmatched = run([pay(1000, payer="ALI TRDRS")], [inv("INV-101", 1000)])
     assert m is None and len(unmatched) == 1
+
+
+# ---- Currency (Decision A) --------------------------------------------------------
+
+def test_different_currency_goes_to_review():
+    p = pay(1000, "INV-101")
+    p.currency = "EUR"
+    m, _ = run([p], [inv("INV-101", 1000)])
+    assert m.match_type == "review" and m.needs_review and "EUR" in m.reason
+
+
+def test_no_invoice_number_never_matches_across_currencies():
+    p = pay(1000)
+    p.currency = "GBP"
+    m, unmatched = run([p], [inv("INV-101", 1000)])
+    assert m is None and len(unmatched) == 1

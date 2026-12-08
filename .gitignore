@@ -10,3 +10,6 @@ node_modules/
 .next/
 # OS
 .DS_Store
+
+# Cached LLM answers (local only)
+evals/.llm_cache.json
