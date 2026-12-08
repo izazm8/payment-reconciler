@@ -30,7 +30,12 @@ export type Match = {
   needs_review: boolean;
 };
 
+// What the backend decided
 export type Status = "auto_accepted" | "needs_review" | "unmatched";
+// What a person decided in the UI (kept in the browser until we add SQLite)
+export type Decision = "approved" | "rejected";
+// What the table shows: the person's decision wins over the backend's status
+export type DisplayStatus = Status | Decision;
 
 export type Row = {
   payment: Payment;
@@ -57,9 +62,41 @@ export type ReconcileResult = {
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 export async function reconcileSample(useAi: boolean): Promise<ReconcileResult> {
-  const response = await fetch(`${API_URL}/api/reconcile/sample?use_ai=${useAi}`);
+  const response = await call(`${API_URL}/api/reconcile/sample?use_ai=${useAi}`);
+  return handle(response);
+}
+
+// fetch() throws "Failed to fetch" when it can't reach the server at all; replace it with something useful
+async function call(url: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init);
+  } catch {
+    throw new Error(
+      `Can't reach the backend at ${API_URL}. Is it running? ` +
+        "Start it with: uvicorn app.main:app --app-dir backend --reload",
+    );
+  }
+}
+
+// Upload two CSV files. FormData is how browsers send files (the backend reads them with UploadFile).
+export async function reconcileUpload(invoices: File, payments: File, useAi: boolean): Promise<ReconcileResult> {
+  const form = new FormData();
+  form.append("invoices", invoices);
+  form.append("payments", payments);
+  form.append("use_ai", String(useAi));
+  const response = await call(`${API_URL}/api/reconcile`, { method: "POST", body: form });
+  return handle(response);
+}
+
+export function sampleCsvUrl(name: "invoices" | "payments"): string {
+  return `${API_URL}/api/sample/${name}.csv`;
+}
+
+async function handle(response: Response): Promise<ReconcileResult> {
   if (!response.ok) {
-    throw new Error(`Backend returned ${response.status}`);
+    // FastAPI sends errors as {"detail": "..."}; show that message if there is one
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.detail ?? `Backend returned ${response.status}`);
   }
   return response.json();
 }
