@@ -1,88 +1,105 @@
-# Design Decisions
+# Design decisions
 
-Decisions behind the matching logic, and why. Useful for the case study.
+The business rules behind the matcher and why each one was chosen.
+The numbers below are constants at the top of `backend/app/matching/rules.py` and `ai.py`.
 
-## Q1 – Amount tolerance
-- Payments with a fee breakdown (Stripe-style: gross / fee / net) match on the **gross amount, exactly**.
-- Bank payments with no breakdown may be short by **up to 3% of the invoice total, capped at $50**.
-- Why: gateways report fees; banks (intermediary wire fees) usually don't.
-- Known effect: small invoices hit by a flat wire fee (e.g. $25 on $100) fall outside the rule and go to the AI layer.
+## 1. Pipeline
 
-## Q2 – Invoice numbers in the payment note
-- The note is read first. Invoice numbers are extracted with **regex** (reliable, cheap).
-- Free-text breakdowns ("500 for INV-101, rest for 102") are parsed by the **AI layer**, not rules.
-- One invoice number:
-  - exact amount → match
-  - short within 3% / $50 → match (fee)
-  - paid more than 50% of the invoice → **partial payment** (invoice stays open with the remaining balance)
-  - paid 50% or less → **human review**
-- Several invoice numbers: match all of them if the amount equals their **sum**, with the 3% / $50 tolerance applied **once on the total** (a bank charges its fee once per transfer, not per invoice).
+- **Rules first, AI second.** Deterministic rules handle the easy majority instantly, for free and
+  predictably. Only payments the rules can't decide are sent to the LLM.
+- **The code has the final say.** The AI suggests; code validates every answer and can force any match
+  into human review, whatever confidence the AI reports.
+- **Human review line: 80.** Matches scoring below 80, from rules or AI, are not accepted automatically.
 
-## Q3 – Payment timing
-- **No time limit**: any open invoice can be matched, however old.
-- If the note names an invoice, that invoice wins, regardless of date.
-- If there's no invoice number and several open invoices from the same customer fit the amount, pick the **oldest** one (customers usually clear old debts first; standard accounting default).
+## 2. Amounts and fees
 
-## Q4 – Confidence scores (0–100: how sure we are the match is correct)
+- **Gateway payments** (card processors that report a fee breakdown) match on the **gross amount, exactly**:
+  the fee is known, so there is nothing to guess.
+- **Bank payments** may arrive short because of intermediary wire fees, which banks rarely itemise.
+  A shortfall of **up to 3% of the invoice total, capped at $50**, is treated as a fee.
+- **One fee per payment.** When one payment covers several invoices, the tolerance applies once to the
+  total, not per invoice. A bank charges per transfer; a per-invoice allowance would grow with the number
+  of invoices and could hide a real underpayment.
+- Known trade-off: a flat wire fee on a small invoice (e.g. $25 on $100) exceeds 3%, so the rules treat it
+  as a partial payment rather than a fee.
+
+## 3. Invoice numbers in the payment note
+
+- The note is read first. Invoice numbers are extracted with a **regex** (`INV-101`, `inv 101`, `INV#101`,
+  `INV101`): reliable and cheap. Free-text breakdowns ("2000 for 301 and rest for 302") are left to the AI.
+- **One invoice number:**
+  - exact amount → full match
+  - short within the fee tolerance → full match (fee)
+  - more than 50% paid → **partial payment**; the invoice stays open with the remaining balance
+  - 50% or less paid → human review (too far from the invoice to assume)
+  - more than the invoice → passed to the AI and always reviewed (overpayment)
+- **Several invoice numbers:** matched together when the payment equals their sum (within one fee tolerance).
+- **Unknown or already-paid invoice number** (a likely typo): the rules don't guess; the AI decides using
+  amount and customer.
+
+## 4. Payments without an invoice number
+
+- **No time limit:** any open invoice can be matched, however old.
+- The customer name must match exactly after normalisation (see section 6) and the amount must match exactly.
+- If several open invoices of that customer fit, the **oldest** is chosen (customers usually clear older debts
+  first), with confidence 70 so a person confirms it.
+
+## 5. Confidence scores (0–100)
+
 | Case | Score |
 |---|---|
-| Invoice no. in note + exact amount | 99 |
-| Invoice no. in note + short within 3% / $50 (fee) | 95 |
-| Several invoice nos. + amount = their sum (within tolerance) | 95 |
-| Stripe gross matches exactly, same customer, one invoice fits | 85 |
-| No invoice no., exact amount + same customer, one invoice fits | 85 |
-| No invoice no., exact amount + same customer, several fit → oldest | 70 |
-| Invoice no. in note, paid more than 50% → partial | 90 |
-| Invoice no. in note, paid 50% or less | 50 (always reviewed) |
+| Invoice number in note + exact amount | 99 |
+| Invoice number in note + short by a fee | 95 |
+| Several invoice numbers + amount equals their sum | 95 |
+| Partial payment (more than 50%) of the invoice in the note | 90 |
+| No invoice number, same customer, one invoice fits | 85 |
+| No invoice number, same customer, several fit → oldest | 70 |
+| Invoice in note, 50% or less paid | 50 |
+| Payment currency differs from invoice currency | 40 |
 
-- **Review line: 80.** Anything below goes to human review instead of being accepted automatically.
-- Starting values; to be tuned using the eval results.
+Starting values, checked against the evals (section 9).
 
-## Customer names (rules layer)
-- Names are compared after removing punctuation and filler words (Pvt, Ltd, LLC, Inc, Co...).
-- **"&" and "and" are treated as the same** ("Bilal & Sons" == "Bilal and Sons").
-- Anything fuzzier (typos, abbreviations like "ALI TRDRS") is left to the AI layer.
+## 6. Customer names
 
-## AI layer (payments the rules couldn't match)
-- **Shortlist:** the AI only sees open invoices that could plausibly fit: invoices named in the note,
-  invoices of a similar customer, and invoices whose balance is within 25% of the payment (max 15).
-  Cheaper, faster, and fewer chances for the AI to pick something absurd.
-- **Policies in the prompt:** the AI is told the same business rules as the code (3% / $50 fee, fee once per
-  payment, gross for Stripe, >50% = partial), so rules and AI behave consistently.
-- **Never trust blindly:** code validates every AI answer: valid JSON, invoices from the shortlist only,
-  amounts add up (shortfall never more than $50 for a "full" match), partial = one invoice and less than owed.
-- **Bad answer:** retry once, telling the AI what was wrong; if still bad → human review.
-- **Auto-accept:** AI matches with confidence ≥ 80 are accepted, same review line as rules.
-  Overpayments are always sent to review.
-- **Prompt fixes after the first real run:**
-  - Several equally good invoices → oldest, confidence ≤ 70 (same as the rules; the AI had scored a 50/50 guess at 80).
-  - Overpayments → still suggest the invoice; code sends it to review (the AI had returned "no match").
-- **Settings:** temperature 0 (same input → same answer), JSON output mode.
+- Names are compared after lower-casing and removing punctuation and filler words
+  (Pvt, Ltd, LLC, Inc, Co, …). "&" and "and" are treated the same ("Bilal & Sons" = "Bilal and Sons").
+- Anything fuzzier (abbreviations like "ALI TRDRS", typos, third-party payers) is left to the AI.
+- **A known customer is that customer.** If the payer's name exactly matches a customer in our records
+  ("Ali Goods"), the AI cannot auto-assign the payment to a *different* customer's invoice ("Ali Traders");
+  such a match always goes to review. The customer list, not the model's confidence, is the source of truth.
 
-## Sample data and evals
-- 50 payments across 15 categories (clean, Stripe fee, bank fee, fuzzy name, multi-invoice, breakdown in words,
-  partial, small partial, typo, overpayment, duplicate amounts, third-party payer, currency mismatch,
-  no reference, no match) + 15 unpaid "distractor" invoices. Fixed random seed: same data every run.
-- `evals/expected.csv` is the answer key. A result counts as correct when the right invoice(s) and
-  match type are suggested; for "review" cases, when the system sends it to a human.
-- Most important metric: **auto-accepted but wrong** (money posted to the wrong invoice with nobody checking).
-- AI answers are cached in `evals/.llm_cache.json` so re-running evals doesn't burn the free-tier token budget.
+## 7. Currency
 
-## Currency (found by the first eval run)
-- The first rules-only eval auto-accepted two EUR/GBP payments against USD invoices at 99% (same number,
-  different currency). **Decision A:** a payment in a different currency than its invoice always goes to
-  human review; there are no exchange rates in this system.
-- Rules: invoice number + different currency → review (score 40). Without an invoice number, amounts are
-  never compared across currencies.
-- AI: told the policy in the prompt, and code forces review whenever the chosen invoice's currency differs,
-  whatever confidence the AI gives.
+- There are no exchange rates in this system, so a payment in a different currency from its invoice
+  **always goes to human review**.
+- Without an invoice number, amounts are never compared across currencies.
 
-## Similar names, different companies (found by evals)
-- Eval case: "Ali Goods" paid an amount that only matched an "Ali Traders" invoice. The AI matched it to
-  Ali Traders at 92% and it was auto-accepted: money on the wrong company's invoice.
-- A higher confidence line (e.g. 90% for different names) would NOT have caught it: the AI was confidently wrong.
-- Fix (A + B):
-  - A: prompt policy: if the payer's name is exactly one of our customers, never match another customer's invoice.
-  - B: code guard: if the payer's name exactly matches a known customer, an AI match to a *different* customer's
-    invoice always goes to human review. Our customer list is the source of truth; abbreviations
-    ("ALI TRDRS") and third-party payers are unaffected.
+## 8. AI layer
+
+- **Shortlist, not the whole ledger.** The model sees at most 15 open invoices: those named in the note,
+  those of a similar customer, and those whose balance is within 25% of the payment. Cheaper, faster, and
+  fewer chances to pick something absurd. The shortlist is deliberately generous; strictness belongs in the
+  acceptance step.
+- **Same policies as the rules.** The prompt states the fee, partial-payment, oldest-invoice, overpayment,
+  currency and known-customer policies, so rules and AI treat the same case the same way.
+- **Validation.** Every answer must be valid JSON, use only shortlisted invoices, and add up: a "full" match
+  may be short by at most $50; a "partial" match covers exactly one invoice and less than its balance.
+  An invalid answer is retried once with the error explained; if it is still invalid, the payment goes to review.
+- **Always reviewed, whatever the AI's confidence:** overpayments, currency mismatches, and a known customer
+  matched to another customer's invoice.
+- **Settings:** temperature 0 and JSON output mode. Any OpenAI-compatible provider works (base URL, key and
+  model come from `.env`). Answers are cached on disk so repeated eval runs don't spend tokens.
+
+## 9. Evaluation
+
+- `backend/scripts/generate_data.py` creates 55 payments across 17 categories plus unpaid "distractor"
+  invoices, with a fixed random seed; `evals/expected.csv` holds the correct answer for each payment.
+- A result is correct when the right invoice(s) and match type are suggested; for cases that should be
+  reviewed, when the system sends them to a person.
+- The key metric is **auto-accepted but wrong**: money posted to the wrong invoice with nobody checking.
+- Issues found by the evals and fixed:
+  - Payments in EUR/GBP were auto-accepted against USD invoices with the same number → section 7.
+  - The AI scored a guess between two identical invoices at 80 while the rules scored the same case at 70
+    → the oldest-invoice policy was added to the prompt.
+  - The AI matched "Ali Goods" to an "Ali Traders" invoice at 92% → the known-customer guard in section 6.
+    A higher confidence threshold would not have caught it.
