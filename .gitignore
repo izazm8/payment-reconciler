@@ -13,3 +13,4 @@ node_modules/
 
 # Cached LLM answers (local only)
 evals/.llm_cache.json
+STORIES.md

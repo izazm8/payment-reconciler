@@ -106,7 +106,7 @@ def ref_style(inv_id: str) -> str:
     return rng.choice([f"{inv_id}", f"inv {num}", f"Payment for INV#{num}", f"INV{num} thanks", f"ref: {inv_id}"])
 
 
-# ---- the cases (counts add up to 50) -------------------------------------------------
+# ---- the cases (53 payments in total) -------------------------------------------------
 
 # 1. Clean: invoice number + exact amount (8)
 for _ in range(8):
@@ -216,6 +216,27 @@ for payer in ["Global Imports BV", "M. Usman"]:
 # Distractors: open invoices nobody paid yet (makes the AI's shortlist realistic)
 for _ in range(15):
     add_invoice(customer())
+
+# 16. Similar names, different companies: "Ali Traders" vs "Ali Goods" (3)
+#     Added after the distractors so the earlier cases (and their cached AI answers) don't change.
+traders, goods = "Ali Traders Pvt Ltd", "Ali Goods"
+#  a) Both companies have an open invoice for the SAME amount; the statement says "ALI TRDRS"
+same = unique_amount(2000, 6000)
+t_inv = add_invoice(traders, amount=same, issued=date(2026, 1, 10))
+add_invoice(goods, amount=same, issued=date(2026, 1, 12))
+add_payment("similar_names", "ALI TRDRS", same, "", [t_inv["invoice_id"]], "full",
+            after=date(2026, 2, 1), note="Ali Goods has an invoice with the same amount")
+#  b) "ALI GDS" pays Ali Goods' invoice; Ali Traders has one only $10 different
+g_amt = unique_amount(2000, 6000)
+g_inv = add_invoice(goods, amount=g_amt, issued=date(2026, 1, 15))
+add_invoice(traders, amount=g_amt + 10, issued=date(2026, 1, 16))
+add_payment("similar_names", "ALI GDS", g_amt, "", [g_inv["invoice_id"]], "full",
+            after=date(2026, 2, 1), note="Ali Traders has an invoice $10 away")
+#  c) Ali Goods pays an amount that only matches an Ali TRADERS invoice -> must NOT match it
+only_traders = add_invoice(traders, amount=unique_amount(2000, 6000), issued=date(2026, 1, 20))
+add_invoice(goods, amount=unique_amount(2000, 6000), issued=date(2026, 1, 21))
+add_payment("similar_names", goods, only_traders["amount"], "", [], "review",
+            after=date(2026, 2, 1), note="amount matches Ali Traders' invoice, but payer is Ali Goods")
 
 
 # ---- write files ---------------------------------------------------------------------

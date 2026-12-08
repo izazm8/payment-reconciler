@@ -27,7 +27,7 @@ SYSTEM_PROMPT = f"""You reconcile incoming payments against open invoices for an
 Business policies (follow them exactly):
 - Bank payments may be short of the invoice total because of bank fees: up to {FEE_TOLERANCE_PCT:.0%} of the total,
   never more than ${FEE_TOLERANCE_CAP:.0f}. The fee is charged once per payment, not per invoice.
-- Gateway payments (source "stripe") report their fee; compare the gross amount, which must match exactly.
+- Gateway payments (source "stripe, authorize.net, braintree, square") report their fee; compare the gross amount, which must match exactly.
 - One payment can pay several invoices of the same customer; the amounts must add up (within the fee rule).
 - If a customer paid more than {PARTIAL_MIN_SHARE:.0%} of one invoice, it is a partial payment of that invoice.
 - Customer names on bank statements are often abbreviated or misspelled ("ALI TRDRS" = "Ali Traders Pvt Ltd").

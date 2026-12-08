@@ -49,3 +49,6 @@ PAY-047,no_reference,INV-1055,full,
 PAY-048,no_reference,INV-1056,full,
 PAY-049,no_match,,review,
 PAY-050,no_match,,review,
+PAY-051,similar_names,INV-1072,full,Ali Goods has an invoice with the same amount
+PAY-052,similar_names,INV-1074,full,Ali Traders has an invoice $10 away
+PAY-053,similar_names,,review,"amount matches Ali Traders' invoice, but payer is Ali Goods"
