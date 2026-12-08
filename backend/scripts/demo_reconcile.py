@@ -1,6 +1,6 @@
 """Full flow on hand-made examples: rules first, then the real AI (Groq) for the hard cases.
 
-Run from backend/:  python scripts/demo_reconcile.py
+Run from the project folder:  python backend/scripts/demo_reconcile.py
 Uses LLM_BASE_URL / LLM_API_KEY / LLM_MODEL from backend/.env
 """
 import os
@@ -14,7 +14,7 @@ from dotenv import load_dotenv  # noqa: E402
 from app.matching.pipeline import reconcile  # noqa: E402
 from app.models import Invoice, Payment  # noqa: E402
 
-load_dotenv()
+load_dotenv(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env"))  # backend/.env
 
 invoices = [
     Invoice(invoice_id="INV-101", customer_name="Ali Traders Pvt Ltd", amount=1000, issue_date=date(2026, 1, 5)),

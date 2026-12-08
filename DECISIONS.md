@@ -54,4 +54,7 @@ Decisions behind the matching logic, and why. Useful for the case study.
 - **Bad answer:** retry once, telling the AI what was wrong; if still bad → human review.
 - **Auto-accept:** AI matches with confidence ≥ 80 are accepted, same review line as rules.
   Overpayments are always sent to review.
+- **Prompt fixes after the first real run:**
+  - Several equally good invoices → oldest, confidence ≤ 70 (same as the rules; the AI had scored a 50/50 guess at 80).
+  - Overpayments → still suggest the invoice; code sends it to review (the AI had returned "no match").
 - **Settings:** temperature 0 (same input → same answer), JSON output mode.

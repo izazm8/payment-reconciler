@@ -1,6 +1,6 @@
 """Run the rule-based matcher on a few hand-made examples and print the results.
 
-Run from backend/:  python scripts/demo_rules.py
+Run from the project folder:  python backend/scripts/demo_rules.py
 
 Temporary entry point until CSV upload and the API endpoint exist.
 """

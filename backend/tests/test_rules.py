@@ -1,4 +1,4 @@
-"""One test per decision in DECISIONS.md. Run with: pytest -v"""
+"""One test per decision in DECISIONS.md. Run from the project folder: pytest backend -v"""
 from datetime import date
 
 from app.matching.rules import extract_invoice_ids, match_by_rules

@@ -10,14 +10,25 @@ and low-confidence matches go to a human review queue.
 - `data/`     – sample invoices and payments (CSV)
 - `evals/`    – labelled test cases + accuracy report
 
-## Run the backend
-    cd backend
-    python3 -m venv .venv && source .venv/bin/activate
-    pip install -r requirements.txt
-    uvicorn app.main:app --reload
-    # open http://localhost:8000/docs
+## Run it (all commands from the project folder)
 
-## Run the frontend
-    cd frontend
-    npm run dev
-    # open http://localhost:3100
+Setup (once):
+
+    python3 -m venv backend/.venv
+    source backend/.venv/bin/activate
+    pip install -r backend/requirements.txt
+    cp backend/.env.example backend/.env   # then add your LLM key
+
+Backend API:
+
+    uvicorn app.main:app --app-dir backend --reload    # http://localhost:8000/docs
+
+Tests and demos:
+
+    pytest backend -v
+    python backend/scripts/demo_rules.py
+    python backend/scripts/demo_reconcile.py
+
+Frontend:
+
+    npm run dev --prefix frontend                       # http://localhost:3100

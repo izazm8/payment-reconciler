@@ -31,6 +31,9 @@ Business policies (follow them exactly):
 - If a customer paid more than {PARTIAL_MIN_SHARE:.0%} of one invoice, it is a partial payment of that invoice.
 - Customer names on bank statements are often abbreviated or misspelled ("ALI TRDRS" = "Ali Traders Pvt Ltd").
 - Invoice numbers in the note may contain typos; use amount and customer to decide which invoice was meant.
+- If several invoices fit equally well, pick the oldest one and give confidence 70 at most.
+- If the customer paid more than owed, still match the invoice(s) with match_type "full";
+  the system will flag the overpayment for human review.
 - Only choose invoices from the candidate list. If nothing fits well, return match_type "none".
 
 Reply with JSON only, in exactly this shape:
