@@ -4,7 +4,9 @@ Matches messy incoming payments (bank transfers, card payments) to open invoices
 Plain rules handle the easy cases, an LLM handles the messy ones, every match comes with a
 confidence score and a one-line reason, and anything uncertain goes to a human review queue.
 
-> Screenshot / demo video: _add `docs/screenshot.png` and a link to the demo video here_
+![Review queue](docs/screenshot.png)
+
+> Demo video: _add link here_
 
 ## The problem
 
