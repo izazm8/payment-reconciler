@@ -42,3 +42,16 @@ Decisions behind the matching logic, and why. Useful for the case study.
 - Names are compared after removing punctuation and filler words (Pvt, Ltd, LLC, Inc, Co...).
 - **"&" and "and" are treated as the same** ("Bilal & Sons" == "Bilal and Sons").
 - Anything fuzzier (typos, abbreviations like "ALI TRDRS") is left to the AI layer.
+
+## AI layer (payments the rules couldn't match)
+- **Shortlist:** the AI only sees open invoices that could plausibly fit: invoices named in the note,
+  invoices of a similar customer, and invoices whose balance is within 25% of the payment (max 15).
+  Cheaper, faster, and fewer chances for the AI to pick something absurd.
+- **Policies in the prompt:** the AI is told the same business rules as the code (3% / $50 fee, fee once per
+  payment, gross for Stripe, >50% = partial), so rules and AI behave consistently.
+- **Never trust blindly:** code validates every AI answer: valid JSON, invoices from the shortlist only,
+  amounts add up (shortfall never more than $50 for a "full" match), partial = one invoice and less than owed.
+- **Bad answer:** retry once, telling the AI what was wrong; if still bad → human review.
+- **Auto-accept:** AI matches with confidence ≥ 80 are accepted, same review line as rules.
+  Overpayments are always sent to review.
+- **Settings:** temperature 0 (same input → same answer), JSON output mode.

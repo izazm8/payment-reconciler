@@ -145,12 +145,34 @@ def _exact_fit(payment: Payment, total: float) -> bool:
     return abs(payment.gross_amount - total) <= CENT
 
 
+def apply_to_balances(match: Match, payment: Payment, balances: dict[str, float]) -> None:
+    """Reduce what's still owed so one invoice can't be paid twice.
+
+    Suggested matches (even ones flagged for review) reserve their invoices;
+    "review" items with no suggested match change nothing.
+    """
+    if match.match_type == "partial":
+        inv_id = match.invoice_ids[0]
+        balances[inv_id] = round(balances[inv_id] - payment.gross_amount, 2)
+    elif match.match_type == "full":
+        for inv_id in match.invoice_ids:
+            balances[inv_id] = 0.0
+
+
 # ---- Entry point ---------------------------------------------------------------
 
-def match_by_rules(payments: list[Payment], invoices: list[Invoice]) -> tuple[list[Match], list[Payment]]:
-    """Return (matches, unmatched_payments). Unmatched ones go to the AI layer."""
+def match_by_rules(payments: list[Payment], invoices: list[Invoice],
+                   balances: dict[str, float] | None = None) -> tuple[list[Match], list[Payment]]:
+    """Return (matches, unmatched_payments). Unmatched ones go to the AI layer.
+
+    `balances` (what's still owed per invoice) is updated in place, so the AI layer
+    can continue from where the rules stopped. Pass None to start fresh.
+    """
     invoices_by_id = {inv.invoice_id.upper(): inv for inv in invoices}
-    balances = {inv_id: inv.amount for inv_id, inv in invoices_by_id.items()}  # what's still owed
+    if balances is None:
+        balances = {}
+    for inv_id, inv in invoices_by_id.items():
+        balances.setdefault(inv_id, inv.amount)  # what's still owed
 
     matches: list[Match] = []
     unmatched: list[Payment] = []
@@ -166,13 +188,7 @@ def match_by_rules(payments: list[Payment], invoices: list[Invoice]) -> tuple[li
             unmatched.append(payment)
             continue
 
-        # Reduce what's still owed so one invoice can't be paid twice
-        if match.match_type == "partial":
-            balances[match.invoice_ids[0]] = round(
-                balances[match.invoice_ids[0]] - payment.gross_amount, 2)
-        elif match.match_type == "full":
-            for inv_id in match.invoice_ids:
-                balances[inv_id] = 0.0
+        apply_to_balances(match, payment, balances)
         matches.append(match)
 
     return matches, unmatched
