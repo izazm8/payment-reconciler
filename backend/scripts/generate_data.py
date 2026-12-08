@@ -106,7 +106,7 @@ def ref_style(inv_id: str) -> str:
     return rng.choice([f"{inv_id}", f"inv {num}", f"Payment for INV#{num}", f"INV{num} thanks", f"ref: {inv_id}"])
 
 
-# ---- the cases (53 payments in total) -------------------------------------------------
+# ---- the cases (55 payments in total) -------------------------------------------------
 
 # 1. Clean: invoice number + exact amount (8)
 for _ in range(8):
@@ -237,6 +237,15 @@ only_traders = add_invoice(traders, amount=unique_amount(2000, 6000), issued=dat
 add_invoice(goods, amount=unique_amount(2000, 6000), issued=date(2026, 1, 21))
 add_payment("similar_names", goods, only_traders["amount"], "", [], "review",
             after=date(2026, 2, 1), note="amount matches Ali Traders' invoice, but payer is Ali Goods")
+
+# 17. "&" vs "and" in the name (2): invoice and statement spell it differently, no invoice number
+#     Expected: the rules treat them as the same customer (see DECISIONS.md, "Customer names")
+amp = add_invoice("Bilal & Sons", issued=date(2026, 1, 25))
+add_payment("ampersand_name", "Bilal and Sons", amp["amount"], "", [amp["invoice_id"]], "full",
+            after=date(2026, 2, 1), note="'&' on invoice, 'and' on statement")
+word = add_invoice("Khan and Brothers", issued=date(2026, 1, 26))
+add_payment("ampersand_name", "KHAN & BROTHERS", word["amount"], "payment", [word["invoice_id"]], "full",
+            after=date(2026, 2, 1), note="'and' on invoice, '&' on statement")
 
 
 # ---- write files ---------------------------------------------------------------------

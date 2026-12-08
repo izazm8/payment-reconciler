@@ -104,3 +104,22 @@ def test_currency_mismatch_always_reviewed_even_if_ai_is_sure(monkeypatch):
     llm = FakeLLM(reply(invoice_ids=["INV-101"], match_type="full", confidence=95, reason="same amount"))
     m = match_one_with_ai(llm, euro, INVOICES, FRESH())
     assert m.needs_review and "currency" in m.reason
+
+
+def test_known_customer_paying_other_customers_invoice_is_reviewed(monkeypatch):
+    """Ali Goods (a real customer) pays an amount that only matches an Ali Traders invoice."""
+    monkeypatch.setenv("LLM_MODEL", "fake")
+    invoices = INVOICES + [Invoice(invoice_id="INV-700", customer_name="Ali Goods", amount=300,
+                                   issue_date=date(2026, 1, 1))]
+    payment = Payment(payment_id="P9", payer_name="Ali Goods", amount=1000, payment_date=date(2026, 3, 1))
+    balances = {i.invoice_id: i.amount for i in invoices}
+    llm = FakeLLM(reply(invoice_ids=["INV-101"], match_type="full", confidence=92, reason="exact amount"))
+    m = match_one_with_ai(llm, payment, invoices, balances)
+    assert m.needs_review and "different customer" in m.reason
+
+
+def test_abbreviated_name_is_not_treated_as_other_customer(monkeypatch):
+    """'ALI TRDRS' is not a known customer name, so the AI's match can still be auto-accepted."""
+    monkeypatch.setenv("LLM_MODEL", "fake")
+    llm = FakeLLM(reply(invoice_ids=["INV-101"], match_type="full", confidence=90, reason="abbreviation"))
+    assert not match_one_with_ai(llm, PAYMENT, INVOICES, FRESH()).needs_review

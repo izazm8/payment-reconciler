@@ -76,3 +76,13 @@ Decisions behind the matching logic, and why. Useful for the case study.
   never compared across currencies.
 - AI: told the policy in the prompt, and code forces review whenever the chosen invoice's currency differs,
   whatever confidence the AI gives.
+
+## Similar names, different companies (found by evals)
+- Eval case: "Ali Goods" paid an amount that only matched an "Ali Traders" invoice. The AI matched it to
+  Ali Traders at 92% and it was auto-accepted: money on the wrong company's invoice.
+- A higher confidence line (e.g. 90% for different names) would NOT have caught it: the AI was confidently wrong.
+- Fix (A + B):
+  - A: prompt policy: if the payer's name is exactly one of our customers, never match another customer's invoice.
+  - B: code guard: if the payer's name exactly matches a known customer, an AI match to a *different* customer's
+    invoice always goes to human review. Our customer list is the source of truth; abbreviations
+    ("ALI TRDRS") and third-party payers are unaffected.

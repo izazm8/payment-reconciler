@@ -2,15 +2,16 @@
 
 | Metric | Rules only | Rules + AI |
 |---|---|---|
-| Correct | 34/50 (68%) | 50/50 (100%) |
+| Correct | 37/55 (67%) | 55/55 (100%) |
 | Auto-accepted but WRONG | 0 | 0 |
-| Sent to human review | 25/50 (50%) | 12/50 (24%) |
-| Fully automated and correct | 25/50 (50%) | 38/50 (76%) |
+| Sent to human review | 28/55 (51%) | 13/55 (24%) |
+| Fully automated and correct | 27/55 (49%) | 42/55 (76%) |
 
 ## By category
 
 | Category | Rules only | Rules + AI |
 |---|---|---|
+| ampersand_name | 2/2 | 2/2 |
 | bank_fee | 4/4 | 4/4 |
 | breakdown_in_words | 0/2 | 2/2 |
 | clean | 8/8 | 8/8 |
@@ -22,6 +23,7 @@
 | no_reference | 3/3 | 3/3 |
 | overpayment | 0/3 | 3/3 |
 | partial | 3/3 | 3/3 |
+| similar_names | 1/3 | 3/3 |
 | small_partial | 2/2 | 2/2 |
 | stripe_fee | 4/4 | 4/4 |
 | third_party_payer | 0/3 | 3/3 |

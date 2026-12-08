@@ -52,3 +52,5 @@ PAY-050,no_match,,review,
 PAY-051,similar_names,INV-1072,full,Ali Goods has an invoice with the same amount
 PAY-052,similar_names,INV-1074,full,Ali Traders has an invoice $10 away
 PAY-053,similar_names,,review,"amount matches Ali Traders' invoice, but payer is Ali Goods"
+PAY-054,ampersand_name,INV-1078,full,"'&' on invoice, 'and' on statement"
+PAY-055,ampersand_name,INV-1079,full,"'and' on invoice, '&' on statement"

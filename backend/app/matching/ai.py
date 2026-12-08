@@ -37,6 +37,8 @@ Business policies (follow them exactly):
   the system will flag the overpayment for human review.
 - Payments in a different currency than the invoice cannot be verified without an exchange rate:
   you may suggest the invoice, but give confidence 50 at most; the system sends it to human review.
+- If the payer's name is exactly the name of one of our customers, it IS that customer: never match the
+  payment to a different customer's invoice, even if the amount fits. Return "none" instead.
 - Only choose invoices from the candidate list. If nothing fits well, return match_type "none".
 
 Reply with JSON only, in exactly this shape:
@@ -232,7 +234,10 @@ def match_one_with_ai(client, payment: Payment, invoices: list[Invoice],
     overpaid = payment.gross_amount > sum(balances[i] for i in answer["invoice_ids"]) + CENT
     by_id = {inv.invoice_id.upper(): inv for inv in candidates}
     foreign = any(by_id[i].currency != payment.currency for i in answer["invoice_ids"])
-    notes = (" (customer overpaid)" if overpaid else "") + (" (currency differs from invoice)" if foreign else "")
+    other_customer = paid_by_other_known_customer(payment, [by_id[i] for i in answer["invoice_ids"]], invoices)
+    notes = ((" (customer overpaid)" if overpaid else "")
+             + (" (currency differs from invoice)" if foreign else "")
+             + (f" (payer '{payment.payer_name}' is a different customer)" if other_customer else ""))
     return Match(
         payment_id=payment.payment_id,
         invoice_ids=answer["invoice_ids"],
@@ -240,9 +245,22 @@ def match_one_with_ai(client, payment: Payment, invoices: list[Invoice],
         reason=answer["reason"] + notes,
         method="ai",
         match_type=answer["match_type"],
-        # overpayments and currency mismatches are always checked by a human, whatever the AI says
-        needs_review=answer["confidence"] < REVIEW_LINE or overpaid or foreign,
+        # overpayments, currency mismatches and "wrong customer" are always checked by a human,
+        # whatever confidence the AI gives
+        needs_review=answer["confidence"] < REVIEW_LINE or overpaid or foreign or other_customer,
     )
+
+
+def paid_by_other_known_customer(payment: Payment, chosen: list[Invoice], invoices: list[Invoice]) -> bool:
+    """True if the payer's name is exactly one of our customers, but the AI chose another customer's invoice.
+
+    Our own customer list is the source of truth: "Ali Goods" paying is Ali Goods, not a typo of "Ali Traders".
+    """
+    payer = normalise_name(payment.payer_name)
+    known_customers = {normalise_name(inv.customer_name) for inv in invoices}
+    if payer not in known_customers:
+        return False  # abbreviation, typo or third-party payer: let the AI's judgement stand
+    return any(normalise_name(inv.customer_name) != payer for inv in chosen)
 
 
 def match_with_ai(payments: list[Payment], invoices: list[Invoice],
