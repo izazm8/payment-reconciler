@@ -31,4 +31,4 @@ Tests and demos:
 
 Frontend:
 
-    npm run dev --prefix frontend                       # http://localhost:3100
+    npm run dev --prefix frontend                       # http://localhost:3001
